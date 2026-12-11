@@ -102,6 +102,7 @@ public class RuleServiceTest {
 
     @BeforeEach
     void initNotices() throws IOException {
+        service.invalidateRulesCache();
         listeRegles = new HashSet<>();
 
         JacksonXmlModule module = new JacksonXmlModule();
@@ -522,5 +523,22 @@ public class RuleServiceTest {
         Assertions.assertEquals(2, resultAnalyse.get().getResultRules().get(0).getDetailErreurs().size());
         Assertions.assertTrue(resultAnalyse.get().getResultRules().get(0).getDetailErreurs().stream().anyMatch(el -> el.getMessage().equals(rule.getMessage() + " PPN lié : " + "02787088X")));
         Assertions.assertTrue(resultAnalyse.get().getResultRules().get(0).getDetailErreurs().stream().anyMatch(el -> el.getMessage().equals(rule.getMessage() + " PPN lié : " + "02731667X")));
+    }
+
+    @Test
+    void getResultRulesListUsesCacheAndInvalidatesOnMutation() {
+        ComplexRule rule = new ComplexRule(1, "Message", Priority.P1, new PresenceZone(1, "200", false, true));
+        Set<ComplexRule> rules = Set.of(rule);
+        Mockito.when(complexRulesRepository.findByPriority(Priority.P1)).thenReturn(rules);
+
+        Set<ComplexRule> first = service.getResultRulesList(TypeAnalyse.QUICK, null, null, null);
+        Set<ComplexRule> second = service.getResultRulesList(TypeAnalyse.QUICK, null, null, null);
+        Assertions.assertEquals(1, first.size());
+        Assertions.assertEquals(first, second);
+        Mockito.verify(complexRulesRepository, Mockito.times(1)).findByPriority(Priority.P1);
+
+        service.viderRegles();
+        service.getResultRulesList(TypeAnalyse.QUICK, null, null, null);
+        Mockito.verify(complexRulesRepository, Mockito.times(2)).findByPriority(Priority.P1);
     }
  }
