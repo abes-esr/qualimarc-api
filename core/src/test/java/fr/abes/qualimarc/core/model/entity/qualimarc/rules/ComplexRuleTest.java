@@ -667,6 +667,30 @@ public class ComplexRuleTest {
         Assertions.assertTrue(complexRule.isValid(missingZNotice));
     }
 
+    @Test
+    @DisplayName("test groupe meme zone avec OU suivi de ET conserve l'union des zones")
+    void testGroupeMemeZoneOuPuisEt() throws IOException {
+        String xml = IOUtils.toString(new FileInputStream(xmlFileNoticeBiblio.getFile()), StandardCharsets.UTF_8);
+        JacksonXmlModule module = new JacksonXmlModule();
+        module.setDefaultUseWrapper(false);
+        XmlMapper mapper = new XmlMapper(module);
+        NoticeXml noticeBiblio = mapper.readValue(xml, NoticeXml.class);
+
+        TreeSet<ChaineCaracteres> chainesA = new TreeSet<>();
+        chainesA.add(new ChaineCaracteres(1, "Informatique", null));
+        TreeSet<ChaineCaracteres> chainesB = new TreeSet<>();
+        chainesB.add(new ChaineCaracteres(1, "Inexistant", null));
+
+        GroupeMemeZone groupe = new GroupeMemeZone(9401, "607", false,
+                new PresenceChaineCaracteres(9402, "607", false, "a", TypeVerification.STRICTEMENT, chainesA));
+        groupe.addRegle(new PresenceChaineCaracteres(9403, "607", false, "a", TypeVerification.STRICTEMENT, chainesB),
+                BooleanOperateur.OU, 0);
+        groupe.addRegle(new PresenceSousZone(9404, "607", false, "5", false),
+                BooleanOperateur.ET, 1);
+
+        Assertions.assertTrue(groupe.isValid(noticeBiblio));
+    }
+
         @Test
     @DisplayName("test getZonesFromChildren")
     void testGetZonesFromChildren() {

@@ -5,6 +5,7 @@ import fr.abes.qualimarc.core.model.entity.notice.NoticeXml;
 import fr.abes.qualimarc.core.model.entity.qualimarc.reference.FamilleDocument;
 import fr.abes.qualimarc.core.model.entity.qualimarc.reference.RuleSet;
 import fr.abes.qualimarc.core.model.entity.qualimarc.rules.dependance.Reciprocite;
+import fr.abes.qualimarc.core.utils.BooleanOperateur;
 import fr.abes.qualimarc.core.utils.Priority;
 import fr.abes.qualimarc.core.utils.TypeNoticeLiee;
 import fr.abes.qualimarc.core.utils.TypeThese;
@@ -76,6 +77,12 @@ public class ComplexRule implements Serializable {
 
     @Transient
     private List<Datafield> savedZone = new ArrayList<>();
+
+    @Transient
+    private boolean savedZoneInitialized = false;
+
+    @Transient
+    private BooleanOperateur currentMemeZoneOperateur = BooleanOperateur.ET;
 
     protected ComplexRule(){}
 
@@ -152,8 +159,17 @@ public class ComplexRule implements Serializable {
      * @param datafields liste de datafields à collecter
      */
     public void setSavedZone(List<Datafield> datafields) {
-        if ((this.savedZone.isEmpty())) {
+        if (!this.savedZoneInitialized) {
             this.savedZone.addAll(datafields);
+            this.savedZoneInitialized = true;
+            return;
+        }
+        if (this.currentMemeZoneOperateur == BooleanOperateur.OU) {
+            for (Datafield df : datafields) {
+                if (!this.savedZone.contains(df)) {
+                    this.savedZone.add(df);
+                }
+            }
         } else {
             this.savedZone = this.savedZone.stream().filter(datafields::contains).collect(Collectors.toList());
         }
@@ -230,10 +246,13 @@ public class ComplexRule implements Serializable {
      */
     private boolean isValidOneNotice(NoticeXml notice) {
         this.savedZone.clear();
+        this.savedZoneInitialized = false;
+        this.currentMemeZoneOperateur = BooleanOperateur.ET;
         boolean isValid = firstRule.isValid(notice);
 
         for (OtherRule otherRule : otherRules.stream().sorted(Comparator.comparing(OtherRule::getPosition)).collect(Collectors.toList())) {
             LinkedRule linkedRule = (LinkedRule) otherRule;
+            this.currentMemeZoneOperateur = linkedRule.getOperateur();
             switch (linkedRule.getOperateur()) {
                 case ET:
                     //équivalent à isValid && linkedRule.getRule().isValid(notice)
