@@ -113,19 +113,10 @@ public class PresenceChaineCaracteres extends SimpleRule implements Serializable
         }
 
         // Récupération de la liste des zones qui MATCH avec la règle
-        List<Datafield> zonesValid = null;
-        if (positionStart == null && positionEnd == null) {
-            zonesValid = zones.stream().filter(datafield -> datafield.getSubFields().stream().anyMatch(subField -> (subField.getCode().equals(sousZone)) && isValueValidWithChaineCaracteres(subField.getValue(), typeDeVerification))).collect(Collectors.toList());
-        }
-        if (positionStart != null && positionEnd == null) {
-            zonesValid = zones.stream().filter(datafield -> datafield.getSubFields().stream().anyMatch(subField -> (subField.getCode().equals(sousZone)) && isValueValidWithChaineCaracteres(subField.getValue().substring(positionStart), typeDeVerification))).collect(Collectors.toList());
-        }
-        if (positionStart == null && positionEnd != null) {
-            zonesValid = zones.stream().filter(datafield -> datafield.getSubFields().stream().anyMatch(subField -> (subField.getCode().equals(sousZone)) && isValueValidWithChaineCaracteres(subField.getValue().substring(0, positionEnd+1), typeDeVerification))).collect(Collectors.toList());
-        }
-        if (positionStart != null && positionEnd != null) {
-            zonesValid = zones.stream().filter(datafield -> datafield.getSubFields().stream().anyMatch(subField -> (subField.getCode().equals(sousZone)) && isValueValidWithChaineCaracteres(subField.getValue().substring(positionStart, positionEnd+1), typeDeVerification))).collect(Collectors.toList());
-        }
+        List<Datafield> zonesValid = zones.stream()
+                .filter(datafield -> datafield.getSubFields().stream()
+                        .anyMatch(subField -> subField.getCode().equals(sousZone) && matchesSubFieldValue(subField.getValue())))
+                .collect(Collectors.toList());
 
         if (this.getComplexRule() != null && this.getComplexRule().isMemeZone()){
             this.getComplexRule().setSavedZone(zonesValid);
@@ -133,6 +124,21 @@ public class PresenceChaineCaracteres extends SimpleRule implements Serializable
         }
 
         return !zonesValid.isEmpty();
+    }
+
+    private boolean matchesSubFieldValue(String value) {
+        if (value == null) {
+            return false;
+        }
+        if (positionStart == null && positionEnd == null) {
+            return isValueValidWithChaineCaracteres(value, typeDeVerification);
+        }
+        int start = (positionStart != null) ? positionStart : 0;
+        int end = (positionEnd != null) ? positionEnd + 1 : value.length();
+        if (start < 0 || end < start || end > value.length()) {
+            return false;
+        }
+        return isValueValidWithChaineCaracteres(value.substring(start, end), typeDeVerification);
     }
 
     /**

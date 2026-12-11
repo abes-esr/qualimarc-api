@@ -14,6 +14,8 @@ import java.util.GregorianCalendar;
 @Service
 @Slf4j
 public class StatutsService {
+    private static final String LAST_PPN_FALLBACK = "Impossible de récupérer le dernier PPN connnu";
+
     @Autowired
     private NoticesBibioRepository noticeRepository;
 
@@ -48,14 +50,12 @@ public class StatutsService {
     public String getDateLastPpnSynchronised() {
         SimpleDateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
         try {
-            return format.format(
-                    noticeRepository
-                            .findFirstByDateEtatBeforeOrderByDateEtatDesc(new GregorianCalendar())
-                            .getDateEtat()
-                            .getTime()
-            );
+            return noticeRepository
+                    .findLastDateEtatBefore(new GregorianCalendar())
+                    .map(date -> format.format(date.getTime()))
+                    .orElse(LAST_PPN_FALLBACK);
         } catch (Exception ex) {
-            return "Impossible de récupérer le dernier PPN connnu";
+            return LAST_PPN_FALLBACK;
         }
     }
 }
