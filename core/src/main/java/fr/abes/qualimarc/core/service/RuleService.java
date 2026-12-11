@@ -17,7 +17,7 @@ import fr.abes.qualimarc.core.utils.Priority;
 import fr.abes.qualimarc.core.utils.TypeAnalyse;
 import fr.abes.qualimarc.core.utils.TypeNoticeLiee;
 import fr.abes.qualimarc.core.utils.TypeThese;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -189,6 +189,7 @@ public class RuleService {
      * @param ruleSet          set of rules to look for in rules
      * @return list of rules according to given parameters
      */
+    @Transactional(readOnly = true)
     public Set<ComplexRule> getResultRulesList(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
         //cas analyse rapide ou complete
         switch (typeAnalyse) {
@@ -234,6 +235,7 @@ public class RuleService {
         }
     }
 
+    @Transactional
     public void viderRegles() {
         this.complexRulesRepository.deleteAll();
     }
@@ -257,6 +259,7 @@ public class RuleService {
         return !(this.idToCn.get(id) == null);
 
     }
+    @Transactional(readOnly = true)
     public List<ComplexRule> getAllComplexRules() {
         return this.complexRulesRepository.findAll();
     }

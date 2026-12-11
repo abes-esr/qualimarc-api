@@ -281,15 +281,17 @@ public class ComplexRule implements Serializable {
 
     @Override
     public int hashCode() {
-        return (this.id != null) ? this.id : Objects.hash(id, message, priority, famillesDocuments, typesThese, ruleSet, firstRule, otherRules);
+        return getClass().hashCode();
     }
 
     @Override
     public boolean equals(Object obj) {
-        if (super.equals(obj)){
+        if (this == obj) {
             return true;
         }
-        ComplexRule complexRule = (ComplexRule) obj;
-        return this.getId().equals(complexRule.getId());
+        if (!(obj instanceof ComplexRule other)) {
+            return false;
+        }
+        return this.id != null && this.id.equals(other.getId());
     }
 }
