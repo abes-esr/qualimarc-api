@@ -75,7 +75,7 @@ public class ComplexRule implements Serializable {
     private boolean isMemeZone = false;
 
     @Transient
-    private List<Datafield> savedZone = new ArrayList<>();
+    private final ThreadLocal<List<Datafield>> savedZone = ThreadLocal.withInitial(ArrayList::new);
 
     protected ComplexRule(){}
 
@@ -152,10 +152,11 @@ public class ComplexRule implements Serializable {
      * @param datafields liste de datafields à collecter
      */
     public void setSavedZone(List<Datafield> datafields) {
-        if ((this.savedZone.isEmpty())) {
-            this.savedZone.addAll(datafields);
+        List<Datafield> current = this.savedZone.get();
+        if (current.isEmpty()) {
+            current.addAll(datafields);
         } else {
-            this.savedZone = this.savedZone.stream().filter(datafields::contains).collect(Collectors.toList());
+            this.savedZone.set(current.stream().filter(datafields::contains).collect(Collectors.toList()));
         }
     }
 
@@ -165,7 +166,7 @@ public class ComplexRule implements Serializable {
      * @return boolean
      */
     public boolean isSavedZoneIsNotEmpty() {
-        return !savedZone.isEmpty();
+        return !savedZone.get().isEmpty();
     }
 
     /**
@@ -229,25 +230,29 @@ public class ComplexRule implements Serializable {
      * @return true si la règle est valide, false sinon
      */
     private boolean isValidOneNotice(NoticeXml notice) {
-        this.savedZone.clear();
-        boolean isValid = firstRule.isValid(notice);
+        this.savedZone.remove();
+        try {
+            boolean isValid = firstRule.isValid(notice);
 
-        for (OtherRule otherRule : otherRules.stream().sorted(Comparator.comparing(OtherRule::getPosition)).collect(Collectors.toList())) {
-            LinkedRule linkedRule = (LinkedRule) otherRule;
-            switch (linkedRule.getOperateur()) {
-                case ET:
-                    //équivalent à isValid && linkedRule.getRule().isValid(notice)
-                    isValid &= linkedRule.getRule().isValid(notice);
-                    break;
-                case OU:
-                    //équivalent à isValid || linkedRule.getRule().isValid(notice)
-                    isValid |= linkedRule.getRule().isValid(notice);
-                    break;
-                default:
-                    throw new IllegalArgumentException("Operateur booléen invalide");
+            for (OtherRule otherRule : otherRules.stream().sorted(Comparator.comparing(OtherRule::getPosition)).collect(Collectors.toList())) {
+                LinkedRule linkedRule = (LinkedRule) otherRule;
+                switch (linkedRule.getOperateur()) {
+                    case ET:
+                        //équivalent à isValid && linkedRule.getRule().isValid(notice)
+                        isValid &= linkedRule.getRule().isValid(notice);
+                        break;
+                    case OU:
+                        //équivalent à isValid || linkedRule.getRule().isValid(notice)
+                        isValid |= linkedRule.getRule().isValid(notice);
+                        break;
+                    default:
+                        throw new IllegalArgumentException("Operateur booléen invalide");
+                }
             }
+            return isValid;
+        } finally {
+            this.savedZone.remove();
         }
-        return isValid;
     }
 
     public List<String> getZonesFromChildren() {
