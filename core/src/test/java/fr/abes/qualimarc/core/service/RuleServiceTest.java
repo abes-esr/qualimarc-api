@@ -541,4 +541,40 @@ public class RuleServiceTest {
         service.getResultRulesList(TypeAnalyse.QUICK, null, null, null);
         Mockito.verify(complexRulesRepository, Mockito.times(2)).findByPriority(Priority.P1);
     }
+
+    @Test
+    void inFlightLoadDoesNotRepopulateInvalidatedCache() {
+        ComplexRule staleRule = new ComplexRule(1, "Stale", Priority.P1, new PresenceZone(1, "200", false, true));
+        ComplexRule freshRule = new ComplexRule(2, "Fresh", Priority.P1, new PresenceZone(2, "200", false, true));
+
+        Mockito.when(complexRulesRepository.findByPriority(Priority.P1))
+                .thenAnswer(invocation -> {
+                    service.invalidateRulesCache();
+                    return Set.of(staleRule);
+                })
+                .thenReturn(Set.of(freshRule));
+
+        Set<ComplexRule> inFlightResult = service.getResultRulesList(TypeAnalyse.QUICK, null, null, null);
+        Assertions.assertEquals(Set.of(staleRule), inFlightResult);
+
+        Set<ComplexRule> nextResult = service.getResultRulesList(TypeAnalyse.QUICK, null, null, null);
+        Assertions.assertEquals(Set.of(freshRule), nextResult);
+        Mockito.verify(complexRulesRepository, Mockito.times(2)).findByPriority(Priority.P1);
+    }
+
+    @Test
+    void rulesCacheInvalidatesOnEpochChange() {
+        RulesCache cache = new RulesCache();
+        RulesCache.RulesCacheKey key = new RulesCache.RulesCacheKey(TypeAnalyse.QUICK, Set.of(), Set.of(), Set.of());
+        ComplexRule rule = new ComplexRule(1, "Message", Priority.P1, new PresenceZone(1, "200", false, true));
+        long epoch = cache.currentEpoch();
+
+        cache.invalidate();
+        cache.putResultRulesIfEpochMatches(key, Set.of(rule), epoch);
+        Assertions.assertNull(cache.getResultRules(key));
+
+        long newEpoch = cache.currentEpoch();
+        cache.putResultRulesIfEpochMatches(key, Set.of(rule), newEpoch);
+        Assertions.assertEquals(Set.of(rule), cache.getResultRules(key));
+    }
  }

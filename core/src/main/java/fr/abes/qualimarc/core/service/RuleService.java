@@ -30,7 +30,6 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -55,13 +54,11 @@ public class RuleService {
     private Executor asyncExecutor;
 
 
+    @Autowired(required = false)
+    private RulesCache rulesCache = new RulesCache();
+
     //Map d'id de session d'utilisateur avec son pourcentage d'avancement d'analyse (threadsafe)
     private final Map<Integer,AtomicInteger> idToCn = new HashMap<>();
-
-    private record RulesCacheKey(TypeAnalyse typeAnalyse, Set<String> familleIds, Set<TypeThese> typeThese, Set<Object> ruleSetIds) {}
-
-    private final Map<RulesCacheKey, Set<ComplexRule>> resultRulesCache = new ConcurrentHashMap<>();
-    private volatile List<ComplexRule> allComplexRulesCache;
 
     @Async("asyncExecutor")
     public CompletableFuture<ResultAnalyse> checkRulesOnNotices(Integer id, Set<ComplexRule> rulesList, List<String> ppns, boolean isReplayed) {
@@ -188,11 +185,10 @@ public class RuleService {
     }
 
     public void invalidateRulesCache() {
-        this.resultRulesCache.clear();
-        this.allComplexRulesCache = null;
+        this.rulesCache.invalidate();
     }
 
-    private RulesCacheKey buildRulesCacheKey(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
+    private RulesCache.RulesCacheKey buildRulesCacheKey(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
         Set<String> familleIds = (familleDocuments == null) ? Collections.emptySet() : familleDocuments.stream()
                 .map(f -> f.getId() != null ? f.getId() : String.valueOf(System.identityHashCode(f)))
                 .collect(Collectors.toUnmodifiableSet());
@@ -200,7 +196,7 @@ public class RuleService {
         Set<Object> ruleSetIds = (ruleSet == null) ? Collections.emptySet() : ruleSet.stream()
                 .map(r -> r.getId() != null ? (Object) r.getId() : (Object) System.identityHashCode(r))
                 .collect(Collectors.toUnmodifiableSet());
-        return new RulesCacheKey(typeAnalyse, familleIds, typeTheseSet, ruleSetIds);
+        return new RulesCache.RulesCacheKey(typeAnalyse, familleIds, typeTheseSet, ruleSetIds);
     }
 
 
@@ -213,14 +209,15 @@ public class RuleService {
      * @return list of rules according to given parameters
      */
     public Set<ComplexRule> getResultRulesList(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
-        RulesCacheKey cacheKey = buildRulesCacheKey(typeAnalyse, familleDocuments, typeThese, ruleSet);
-        Set<ComplexRule> cached = resultRulesCache.get(cacheKey);
+        RulesCache.RulesCacheKey cacheKey = buildRulesCacheKey(typeAnalyse, familleDocuments, typeThese, ruleSet);
+        Set<ComplexRule> cached = rulesCache.getResultRules(cacheKey);
         if (cached != null) {
             return cached;
         }
+        long epoch = rulesCache.currentEpoch();
         Set<ComplexRule> computed = computeResultRulesList(typeAnalyse, familleDocuments, typeThese, ruleSet);
         Set<ComplexRule> unmodifiableResult = Collections.unmodifiableSet(new HashSet<>(computed));
-        resultRulesCache.put(cacheKey, unmodifiableResult);
+        rulesCache.putResultRulesIfEpochMatches(cacheKey, unmodifiableResult, epoch);
         return unmodifiableResult;
     }
 
@@ -295,12 +292,13 @@ public class RuleService {
 
     }
     public List<ComplexRule> getAllComplexRules() {
-        List<ComplexRule> cached = this.allComplexRulesCache;
+        List<ComplexRule> cached = this.rulesCache.getAllComplexRules();
         if (cached != null) {
             return cached;
         }
+        long epoch = this.rulesCache.currentEpoch();
         List<ComplexRule> loaded = List.copyOf(this.complexRulesRepository.findAll());
-        this.allComplexRulesCache = loaded;
+        this.rulesCache.putAllComplexRulesIfEpochMatches(loaded, epoch);
         return loaded;
     }
 
