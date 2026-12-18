@@ -75,7 +75,7 @@ public class ComplexRule implements Serializable {
     private boolean isMemeZone = false;
 
     @Transient
-    private List<Datafield> savedZone = new ArrayList<>();
+    private final ThreadLocal<List<Datafield>> savedZone = ThreadLocal.withInitial(ArrayList::new);
 
     protected ComplexRule(){}
 
@@ -124,6 +124,22 @@ public class ComplexRule implements Serializable {
         this.firstRule.setComplexRule(this);
     }
 
+    /**
+     * Crée une règle complexe transitoire pour l'évaluation en mémoire sans muter la référence {@code complexRule} de {@code firstRule}.
+     */
+    public static ComplexRule forTransientEvaluation(Integer id, String message, Priority priority, SimpleRule firstRule) {
+        ComplexRule complexRule = new ComplexRule();
+        complexRule.id = id;
+        complexRule.message = message;
+        complexRule.priority = priority;
+        complexRule.famillesDocuments = new HashSet<>();
+        complexRule.typesThese = new HashSet<>();
+        complexRule.ruleSet = new HashSet<>();
+        complexRule.firstRule = firstRule;
+        complexRule.otherRules = new LinkedList<>();
+        return complexRule;
+    }
+
     public ComplexRule(SimpleRule rule) {
         this.firstRule = rule;
         this.otherRules = new LinkedList<>();
@@ -152,10 +168,11 @@ public class ComplexRule implements Serializable {
      * @param datafields liste de datafields à collecter
      */
     public void setSavedZone(List<Datafield> datafields) {
-        if ((this.savedZone.isEmpty())) {
-            this.savedZone.addAll(datafields);
+        List<Datafield> current = this.savedZone.get();
+        if (current.isEmpty()) {
+            current.addAll(datafields);
         } else {
-            this.savedZone = this.savedZone.stream().filter(datafields::contains).collect(Collectors.toList());
+            this.savedZone.set(current.stream().filter(datafields::contains).collect(Collectors.toList()));
         }
     }
 
@@ -165,7 +182,7 @@ public class ComplexRule implements Serializable {
      * @return boolean
      */
     public boolean isSavedZoneIsNotEmpty() {
-        return !savedZone.isEmpty();
+        return !savedZone.get().isEmpty();
     }
 
     /**
@@ -174,14 +191,29 @@ public class ComplexRule implements Serializable {
      * @return boolean
      */
     public boolean isValid(NoticeXml ... notices) {
-        switch (notices.length) {
-            case 0:
-                return false;
-            case 1 :
-                NoticeXml notice = Arrays.stream(notices).findFirst().get();
-                return isValidOneNotice(notice);
-            default :
-                return isValidTwoNotices(Arrays.stream(notices).findFirst().get(), Arrays.stream(notices).collect(Collectors.toList()).get(1));
+        this.savedZone.remove();
+        try {
+            switch (notices.length) {
+                case 0:
+                    return false;
+                case 1:
+                    NoticeXml notice = Arrays.stream(notices).findFirst().get();
+                    return isValidOneNotice(notice);
+                default:
+                    return isValidTwoNotices(Arrays.stream(notices).findFirst().get(), Arrays.stream(notices).collect(Collectors.toList()).get(1));
+            }
+        } finally {
+            this.savedZone.remove();
+        }
+    }
+
+    private boolean evaluateChild(SimpleRule child, NoticeXml... targetNotices) {
+        ComplexRule previous = child.getActiveComplexRule();
+        child.setActiveComplexRule(this);
+        try {
+            return child.isValid(targetNotices);
+        } finally {
+            child.setActiveComplexRule(previous);
         }
     }
 
@@ -193,7 +225,7 @@ public class ComplexRule implements Serializable {
      * @return true si la règle est valide, false sinon
      */
     private boolean isValidTwoNotices(NoticeXml notice, NoticeXml noticeLiee) {
-        boolean isValid = firstRule.isValid(notice);
+        boolean isValid = evaluateChild(firstRule, notice);
         boolean isDependencyFound = false;
         for (OtherRule otherRule : otherRules.stream().sorted(Comparator.comparing(OtherRule::getPosition)).collect(Collectors.toList())) {
             if (otherRule instanceof DependencyRule) {
@@ -205,9 +237,9 @@ public class ComplexRule implements Serializable {
             boolean ruleIsValid;
             //dans le cas d'une règle de réciprocité, on utilise les deux notices pour vérifier la validité de la règle
             if (linkedRule.getRule() instanceof Reciprocite) {
-                ruleIsValid = linkedRule.getRule().isValid(notice, noticeLiee);
+                ruleIsValid = evaluateChild(linkedRule.getRule(), notice, noticeLiee);
             } else {
-                ruleIsValid = linkedRule.getRule().isValid((isDependencyFound) ? noticeLiee : notice);
+                ruleIsValid = evaluateChild(linkedRule.getRule(), (isDependencyFound) ? noticeLiee : notice);
             }
             switch (linkedRule.getOperateur()) {
                 case ET:
@@ -229,19 +261,18 @@ public class ComplexRule implements Serializable {
      * @return true si la règle est valide, false sinon
      */
     private boolean isValidOneNotice(NoticeXml notice) {
-        this.savedZone.clear();
-        boolean isValid = firstRule.isValid(notice);
+        boolean isValid = evaluateChild(firstRule, notice);
 
         for (OtherRule otherRule : otherRules.stream().sorted(Comparator.comparing(OtherRule::getPosition)).collect(Collectors.toList())) {
             LinkedRule linkedRule = (LinkedRule) otherRule;
             switch (linkedRule.getOperateur()) {
                 case ET:
                     //équivalent à isValid && linkedRule.getRule().isValid(notice)
-                    isValid &= linkedRule.getRule().isValid(notice);
+                    isValid &= evaluateChild(linkedRule.getRule(), notice);
                     break;
                 case OU:
                     //équivalent à isValid || linkedRule.getRule().isValid(notice)
-                    isValid |= linkedRule.getRule().isValid(notice);
+                    isValid |= evaluateChild(linkedRule.getRule(), notice);
                     break;
                 default:
                     throw new IllegalArgumentException("Operateur booléen invalide");

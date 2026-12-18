@@ -25,7 +25,9 @@ import org.springframework.core.io.Resource;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -689,6 +691,56 @@ public class ComplexRuleTest {
         complexRule.addOtherRule(new DependencyRule(1, "600", "a", TypeNoticeLiee.AUTORITE,1,3,complexRule));
         complexRule.addOtherRule(new LinkedRule(new PresenceZone(3, "400",  true, false), BooleanOperateur.OU, 4, complexRule));
         Assertions.assertEquals(2, complexRule.getZonesFromChildren().size());
+    }
+
+    private NoticeXml loadNotice(Resource resource) throws IOException {
+        String xml = IOUtils.toString(new FileInputStream(resource.getFile()), StandardCharsets.UTF_8);
+        JacksonXmlModule module = new JacksonXmlModule();
+        module.setDefaultUseWrapper(false);
+        XmlMapper mapper = new XmlMapper(module);
+        return mapper.readValue(xml, NoticeXml.class);
+    }
+
+    @Test
+    @DisplayName("test isValidTwoNotices clears savedZone between calls")
+    void testTwoNoticesClearsSavedZone() throws IOException {
+        NoticeXml noticeBiblio = loadNotice(xmlFileNoticeBiblio);
+        NoticeXml noticeAutorite = loadNotice(xmlFileNoticeAutorite);
+
+        ComplexRule complexRule = new ComplexRule(1, "test 2 notices", Priority.P1, new PresenceZone(1, "606", false, true));
+        complexRule.setMemeZone(true);
+        complexRule.addOtherRule(new LinkedRule(new PresenceSousZone(2, "606", false, "3", true), BooleanOperateur.ET, 1, complexRule));
+
+        Assertions.assertTrue(complexRule.isValid(noticeBiblio, noticeAutorite));
+        Assertions.assertFalse(complexRule.isValid(noticeAutorite, noticeBiblio));
+    }
+
+    @Test
+    @DisplayName("test GroupeMemeZone concurrent evaluation does not mutate shared children")
+    void testGroupeMemeZoneConcurrentEvaluationDoesNotMutateSharedChildren() throws Exception {
+        NoticeXml noticeBiblio = loadNotice(xmlFileNoticeBiblio);
+        PresenceSousZone child1 = new PresenceSousZone(9401, "606", false, "3", true);
+        PresenceSousZone child2 = new PresenceSousZone(9402, "606", false, "a", true);
+        GroupeMemeZone groupeMemeZone = new GroupeMemeZone(9400, "606", false, child1);
+        groupeMemeZone.addRegle(child2, BooleanOperateur.ET, 1);
+
+        ComplexRule outerRule = new ComplexRule(9403, "outer", Priority.P1, groupeMemeZone);
+
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            List<java.util.concurrent.Future<Boolean>> futures = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                futures.add(executor.submit(() -> outerRule.isValid(noticeBiblio)));
+            }
+            for (java.util.concurrent.Future<Boolean> f : futures) {
+                Assertions.assertTrue(f.get());
+            }
+            Assertions.assertNull(child1.getComplexRule());
+            Assertions.assertNull(child2.getComplexRule());
+            Assertions.assertEquals(outerRule, groupeMemeZone.getComplexRule());
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test

@@ -35,6 +35,19 @@ public class LinkedRule extends OtherRule {
         this.operateur = operateur;
     }
 
+    /**
+     * Crée une règle liée transitoire pour l'évaluation en mémoire sans muter la référence {@code complexRule} de la règle simple partagée.
+     */
+    public static LinkedRule forTransientEvaluation(SimpleRule rule, BooleanOperateur operateur, Integer position, ComplexRule complexRule) {
+        LinkedRule linkedRule = new LinkedRule();
+        linkedRule.setId(rule.getId());
+        linkedRule.setPosition(position);
+        linkedRule.setComplexRule(complexRule);
+        linkedRule.setRule(rule);
+        linkedRule.setOperateur(operateur);
+        return linkedRule;
+    }
+
     @Override
     public List<String> getZones() {
         return this.getRule().getZones();

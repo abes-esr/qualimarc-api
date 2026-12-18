@@ -24,6 +24,9 @@ public class ReferenceService {
 
     private ComplexRulesRepository complexRulesRepository;
 
+    @Autowired(required = false)
+    private RulesCache rulesCache;
+
     @Autowired
     public ReferenceService(FamilleDocumentRepository familleDocumentRepository, RuleSetRepository ruleSetRepository, ZoneGeneriqueRepository zoneGeneriqueRepository, ComplexRulesRepository complexRulesRepository) {
         this.familleDocumentRepository = familleDocumentRepository;
@@ -42,6 +45,9 @@ public class ReferenceService {
 
     public void viderRulesSet() {
         ruleSetRepository.deleteAll();
+        if (rulesCache != null) {
+            rulesCache.invalidate();
+        }
     }
 
     public FamilleDocument getFamilleDocument(String typeDocument) {
@@ -74,5 +80,8 @@ public class ReferenceService {
 
     public void saveAllRuleSets(List<RuleSet> ruleSetList){
         this.ruleSetRepository.saveAll(ruleSetList);
+        if (rulesCache != null) {
+            rulesCache.invalidate();
+        }
     }
 }
