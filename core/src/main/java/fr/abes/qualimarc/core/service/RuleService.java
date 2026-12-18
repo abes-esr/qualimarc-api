@@ -17,7 +17,7 @@ import fr.abes.qualimarc.core.utils.Priority;
 import fr.abes.qualimarc.core.utils.TypeAnalyse;
 import fr.abes.qualimarc.core.utils.TypeNoticeLiee;
 import fr.abes.qualimarc.core.utils.TypeThese;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -208,6 +208,7 @@ public class RuleService {
      * @param ruleSet          set of rules to look for in rules
      * @return list of rules according to given parameters
      */
+    @Transactional(readOnly = true)
     public Set<ComplexRule> getResultRulesList(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
         RulesCache.RulesCacheKey cacheKey = buildRulesCacheKey(typeAnalyse, familleDocuments, typeThese, ruleSet);
         Set<ComplexRule> cached = rulesCache.getResultRules(cacheKey);
@@ -267,6 +268,7 @@ public class RuleService {
         invalidateRulesCache();
     }
 
+    @Transactional
     public void viderRegles() {
         this.complexRulesRepository.deleteAll();
         invalidateRulesCache();
@@ -291,6 +293,7 @@ public class RuleService {
         return !(this.idToCn.get(id) == null);
 
     }
+    @Transactional(readOnly = true)
     public List<ComplexRule> getAllComplexRules() {
         List<ComplexRule> cached = this.rulesCache.getAllComplexRules();
         if (cached != null) {

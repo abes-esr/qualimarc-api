@@ -26,7 +26,9 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeSet;
 
 @SpringBootTest(classes = {ComplexRule.class})
@@ -741,6 +743,28 @@ public class ComplexRuleTest {
         }
     }
 
+    @Test
+    @DisplayName("test equals et hashCode JPA")
+    void testEqualsAndHashCode() {
+        ComplexRule transientRule1 = new ComplexRule();
+        ComplexRule transientRule2 = new ComplexRule();
+        Assertions.assertNotEquals(transientRule1, null);
+        Assertions.assertNotEquals(transientRule1, "autreType");
+        Assertions.assertEquals(transientRule1, transientRule1);
+        Assertions.assertNotEquals(transientRule1, transientRule2);
 
+        ComplexRule rule1a = new ComplexRule(42, "msg1", Priority.P1, new PresenceZone(1, "200", true, true));
+        ComplexRule rule1b = new ComplexRule(42, "msg2", Priority.P2, new PresenceZone(2, "210", false, true));
+        ComplexRule rule2 = new ComplexRule(43, "msg1", Priority.P1, new PresenceZone(1, "200", true, true));
+
+        Assertions.assertEquals(rule1a, rule1b);
+        Assertions.assertEquals(rule1a.hashCode(), rule1b.hashCode());
+        Assertions.assertNotEquals(rule1a, rule2);
+
+        Set<ComplexRule> set = new HashSet<>();
+        set.add(transientRule1);
+        transientRule1.setId(99);
+        Assertions.assertTrue(set.contains(transientRule1));
+    }
 
 }
