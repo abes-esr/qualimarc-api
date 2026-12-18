@@ -405,12 +405,16 @@ public class PresenceChaineCaracteresTest {
     }
 
     @Test
-    @DisplayName("Controle de positions hors bornes ne lève pas StringIndexOutOfBoundsException")
+    @DisplayName("Controle de positions hors bornes : borne fin clampée à la longueur, start hors bornes retourne false")
     void isValidOutOfBoundsPositions() {
         ChaineCaracteres chaineCaracteres = new ChaineCaracteres(1, "fre", null);
         PresenceChaineCaracteres ruleEndTooLarge = new PresenceChaineCaracteres(1, "100", true, "a", 22, 999, TypeVerification.CONTIENT);
         ruleEndTooLarge.addChaineCaracteres(chaineCaracteres);
-        Assertions.assertFalse(ruleEndTooLarge.isValid(notice));
+        Assertions.assertTrue(ruleEndTooLarge.isValid(notice));
+
+        PresenceChaineCaracteres ruleStartAtLength = new PresenceChaineCaracteres(1, "100", true, "a", 36, null, TypeVerification.CONTIENT);
+        ruleStartAtLength.addChaineCaracteres(chaineCaracteres);
+        Assertions.assertFalse(ruleStartAtLength.isValid(notice));
 
         PresenceChaineCaracteres ruleStartTooLarge = new PresenceChaineCaracteres(1, "100", true, "a", 999, null, TypeVerification.CONTIENT);
         ruleStartTooLarge.addChaineCaracteres(chaineCaracteres);

@@ -70,12 +70,12 @@ public class StatutServiceTest {
     @Test
     void testGetDateLastPpnSynchronisedEmpty() {
         Mockito.when(noticeRepository.findLastDateEtatBefore(Mockito.any())).thenReturn(Optional.empty());
-        Assertions.assertEquals("Impossible de récupérer le dernier PPN connnu", service.getDateLastPpnSynchronised());
+        Assertions.assertEquals("Impossible de récupérer le dernier PPN connu", service.getDateLastPpnSynchronised());
     }
 
     @Test
     void testGetDateLastPpnSynchronisedError() {
         Mockito.doThrow(CannotGetJdbcConnectionException.class).when(noticeRepository).findLastDateEtatBefore(Mockito.any());
-        Assertions.assertEquals("Impossible de récupérer le dernier PPN connnu", service.getDateLastPpnSynchronised());
+        Assertions.assertEquals("Impossible de récupérer le dernier PPN connu", service.getDateLastPpnSynchronised());
     }
 }

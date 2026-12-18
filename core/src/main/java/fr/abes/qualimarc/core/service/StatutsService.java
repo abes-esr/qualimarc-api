@@ -14,7 +14,7 @@ import java.util.GregorianCalendar;
 @Service
 @Slf4j
 public class StatutsService {
-    private static final String LAST_PPN_FALLBACK = "Impossible de récupérer le dernier PPN connnu";
+    private static final String LAST_PPN_FALLBACK = "Impossible de récupérer le dernier PPN connu";
 
     @Autowired
     private NoticesBibioRepository noticeRepository;

@@ -105,12 +105,7 @@ public class PresenceChaineCaracteres extends SimpleRule implements Serializable
     public boolean isValid(NoticeXml ... notices) {
         NoticeXml notice = notices[0];
         //récupération de toutes les zones définies dans la règle
-        List<Datafield> zones = notice.getDatafields().stream().filter(datafield -> datafield.getTag().equals(this.getZone())).filter(datafield -> datafield.getSubFields().stream().anyMatch(subField -> subField.getCode().equals(sousZone))).collect(Collectors.toList());;
-
-        // Cas ou aucune zone n'est trouvée
-        if(zones.isEmpty()) {
-            return false;
-        }
+        List<Datafield> zones = notice.getDatafields().stream().filter(datafield -> datafield.getTag().equals(this.getZone())).filter(datafield -> datafield.getSubFields().stream().anyMatch(subField -> subField.getCode().equals(sousZone))).collect(Collectors.toList());
 
         // Récupération de la liste des zones qui MATCH avec la règle
         List<Datafield> zonesValid = zones.stream()
@@ -134,8 +129,11 @@ public class PresenceChaineCaracteres extends SimpleRule implements Serializable
             return isValueValidWithChaineCaracteres(value, typeDeVerification);
         }
         int start = (positionStart != null) ? positionStart : 0;
-        int end = (positionEnd != null) ? positionEnd + 1 : value.length();
-        if (start < 0 || end < start || end > value.length()) {
+        if (start < 0 || start >= value.length()) {
+            return false;
+        }
+        int end = (positionEnd != null) ? (int) Math.min((long) positionEnd + 1, value.length()) : value.length();
+        if (end < start) {
             return false;
         }
         return isValueValidWithChaineCaracteres(value.substring(start, end), typeDeVerification);
