@@ -5,6 +5,7 @@ import fr.abes.qualimarc.core.model.entity.notice.NoticeXml;
 import fr.abes.qualimarc.core.model.entity.qualimarc.reference.FamilleDocument;
 import fr.abes.qualimarc.core.model.entity.qualimarc.reference.RuleSet;
 import fr.abes.qualimarc.core.model.entity.qualimarc.rules.dependance.Reciprocite;
+import fr.abes.qualimarc.core.utils.BooleanOperateur;
 import fr.abes.qualimarc.core.utils.Priority;
 import fr.abes.qualimarc.core.utils.TypeNoticeLiee;
 import fr.abes.qualimarc.core.utils.TypeThese;
@@ -75,7 +76,13 @@ public class ComplexRule implements Serializable {
     private boolean isMemeZone = false;
 
     @Transient
-    private final ThreadLocal<List<Datafield>> savedZone = ThreadLocal.withInitial(ArrayList::new);
+    private final ThreadLocal<MemeZoneState> memeZoneState = ThreadLocal.withInitial(MemeZoneState::new);
+
+    private static final class MemeZoneState {
+        private final List<Datafield> savedZone = new ArrayList<>();
+        private boolean initialized = false;
+        private BooleanOperateur currentOperateur = BooleanOperateur.ET;
+    }
 
     protected ComplexRule(){}
 
@@ -168,11 +175,20 @@ public class ComplexRule implements Serializable {
      * @param datafields liste de datafields à collecter
      */
     public void setSavedZone(List<Datafield> datafields) {
-        List<Datafield> current = this.savedZone.get();
-        if (current.isEmpty()) {
-            current.addAll(datafields);
+        MemeZoneState state = this.memeZoneState.get();
+        if (!state.initialized) {
+            state.savedZone.addAll(datafields);
+            state.initialized = true;
+            return;
+        }
+        if (state.currentOperateur == BooleanOperateur.OU) {
+            for (Datafield df : datafields) {
+                if (!state.savedZone.contains(df)) {
+                    state.savedZone.add(df);
+                }
+            }
         } else {
-            this.savedZone.set(current.stream().filter(datafields::contains).collect(Collectors.toList()));
+            state.savedZone.retainAll(datafields);
         }
     }
 
@@ -182,7 +198,7 @@ public class ComplexRule implements Serializable {
      * @return boolean
      */
     public boolean isSavedZoneIsNotEmpty() {
-        return !savedZone.get().isEmpty();
+        return !this.memeZoneState.get().savedZone.isEmpty();
     }
 
     /**
@@ -191,7 +207,7 @@ public class ComplexRule implements Serializable {
      * @return boolean
      */
     public boolean isValid(NoticeXml ... notices) {
-        this.savedZone.remove();
+        this.memeZoneState.remove();
         try {
             switch (notices.length) {
                 case 0:
@@ -203,7 +219,7 @@ public class ComplexRule implements Serializable {
                     return isValidTwoNotices(Arrays.stream(notices).findFirst().get(), Arrays.stream(notices).collect(Collectors.toList()).get(1));
             }
         } finally {
-            this.savedZone.remove();
+            this.memeZoneState.remove();
         }
     }
 
@@ -225,6 +241,7 @@ public class ComplexRule implements Serializable {
      * @return true si la règle est valide, false sinon
      */
     private boolean isValidTwoNotices(NoticeXml notice, NoticeXml noticeLiee) {
+        MemeZoneState state = this.memeZoneState.get();
         boolean isValid = evaluateChild(firstRule, notice);
         boolean isDependencyFound = false;
         for (OtherRule otherRule : otherRules.stream().sorted(Comparator.comparing(OtherRule::getPosition)).collect(Collectors.toList())) {
@@ -234,6 +251,7 @@ public class ComplexRule implements Serializable {
                 continue;
             }
             LinkedRule linkedRule = (LinkedRule) otherRule;
+            state.currentOperateur = linkedRule.getOperateur();
             boolean ruleIsValid;
             //dans le cas d'une règle de réciprocité, on utilise les deux notices pour vérifier la validité de la règle
             if (linkedRule.getRule() instanceof Reciprocite) {
@@ -261,10 +279,12 @@ public class ComplexRule implements Serializable {
      * @return true si la règle est valide, false sinon
      */
     private boolean isValidOneNotice(NoticeXml notice) {
+        MemeZoneState state = this.memeZoneState.get();
         boolean isValid = evaluateChild(firstRule, notice);
 
         for (OtherRule otherRule : otherRules.stream().sorted(Comparator.comparing(OtherRule::getPosition)).collect(Collectors.toList())) {
             LinkedRule linkedRule = (LinkedRule) otherRule;
+            state.currentOperateur = linkedRule.getOperateur();
             switch (linkedRule.getOperateur()) {
                 case ET:
                     //équivalent à isValid && linkedRule.getRule().isValid(notice)
