@@ -45,6 +45,10 @@ public class PresenceSousZoneTest {
 
         SimpleRule rule4 = new PresenceSousZone(4, "020", false,"j", false);
         Assertions.assertTrue(rule4.isValid(notice));
+
+        //la zone n'existe pas dans la notice : même avec isPresent=false, la règle ne doit pas lever de faux positif
+        SimpleRule rule5 = new PresenceSousZone(5, "190", false, "a", false);
+        Assertions.assertFalse(rule5.isValid(notice));
     }
 
     @Test

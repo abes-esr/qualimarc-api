@@ -30,6 +30,9 @@ public abstract class SimpleRule {
     @OneToOne(mappedBy = "rule")
     private LinkedRule linkedRule;
 
+    @Transient
+    private final ThreadLocal<ComplexRule> activeComplexRule = new ThreadLocal<>();
+
     public SimpleRule(Integer id, String zone, Boolean affichageEtiquette) {
         this.id = id;
         this.zone = zone;
@@ -47,7 +50,23 @@ public abstract class SimpleRule {
 
     public abstract List<String> getZones();
 
+    public ComplexRule getActiveComplexRule() {
+        return this.activeComplexRule.get();
+    }
+
+    public void setActiveComplexRule(ComplexRule rule) {
+        if (rule == null) {
+            this.activeComplexRule.remove();
+        } else {
+            this.activeComplexRule.set(rule);
+        }
+    }
+
     public ComplexRule getComplexRule() {
+        ComplexRule active = this.activeComplexRule.get();
+        if (active != null) {
+            return active;
+        }
         if(this.complexRule != null)
             return this.complexRule;
         if(this.linkedRule != null)

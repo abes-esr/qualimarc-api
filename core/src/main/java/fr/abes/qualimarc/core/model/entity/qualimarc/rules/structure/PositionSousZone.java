@@ -63,8 +63,6 @@ public class PositionSousZone extends SimpleRule implements Serializable {
                 datafield -> datafield.getTag().equals(this.getZone())
         ).collect(Collectors.toList());
 
-        if (datafieldList.isEmpty())
-            return false;
 
         if (positions == null || positions.isEmpty()) return false;
 

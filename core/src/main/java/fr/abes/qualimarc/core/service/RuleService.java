@@ -17,7 +17,9 @@ import fr.abes.qualimarc.core.utils.Priority;
 import fr.abes.qualimarc.core.utils.TypeAnalyse;
 import fr.abes.qualimarc.core.utils.TypeNoticeLiee;
 import fr.abes.qualimarc.core.utils.TypeThese;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +34,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Service
@@ -53,6 +56,16 @@ public class RuleService {
     @Qualifier("asyncExecutor")
     private Executor asyncExecutor;
 
+
+    @Autowired(required = false)
+    private RulesCache rulesCache = new RulesCache();
+
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    void setTransactionManager(@Qualifier("qualimarcTransactionManager") PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
 
     //Map d'id de session d'utilisateur avec son pourcentage d'avancement d'analyse (threadsafe)
     private final Map<Integer,AtomicInteger> idToCn = new HashMap<>();
@@ -178,6 +191,22 @@ public class RuleService {
 
     public void save(ComplexRule rule) {
         complexRulesRepository.save(rule);
+        invalidateRulesCache();
+    }
+
+    public void invalidateRulesCache() {
+        this.rulesCache.invalidate();
+    }
+
+    private RulesCache.RulesCacheKey buildRulesCacheKey(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
+        Set<String> familleIds = (familleDocuments == null) ? Collections.emptySet() : familleDocuments.stream()
+                .map(f -> f.getId() != null ? f.getId() : String.valueOf(System.identityHashCode(f)))
+                .collect(Collectors.toUnmodifiableSet());
+        Set<TypeThese> typeTheseSet = (typeThese == null) ? Collections.emptySet() : Set.copyOf(typeThese);
+        Set<Object> ruleSetIds = (ruleSet == null) ? Collections.emptySet() : ruleSet.stream()
+                .map(r -> r.getId() != null ? (Object) r.getId() : (Object) System.identityHashCode(r))
+                .collect(Collectors.toUnmodifiableSet());
+        return new RulesCache.RulesCacheKey(typeAnalyse, familleIds, typeTheseSet, ruleSetIds);
     }
 
 
@@ -189,7 +218,24 @@ public class RuleService {
      * @param ruleSet          set of rules to look for in rules
      * @return list of rules according to given parameters
      */
+    private <T> T executeReadOnly(Supplier<T> action) {
+        if (this.transactionManager == null) {
+            return action.get();
+        }
+        TransactionTemplate template = new TransactionTemplate(this.transactionManager);
+        template.setReadOnly(true);
+        return template.execute(status -> action.get());
+    }
+
     public Set<ComplexRule> getResultRulesList(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
+        RulesCache.RulesCacheKey cacheKey = buildRulesCacheKey(typeAnalyse, familleDocuments, typeThese, ruleSet);
+        return rulesCache.getOrLoadResultRules(cacheKey, () -> executeReadOnly(() -> {
+            Set<ComplexRule> computed = computeResultRulesList(typeAnalyse, familleDocuments, typeThese, ruleSet);
+            return Collections.unmodifiableSet(new HashSet<>(computed));
+        }));
+    }
+
+    private Set<ComplexRule> computeResultRulesList(TypeAnalyse typeAnalyse, Set<FamilleDocument> familleDocuments, Set<TypeThese> typeThese, Set<RuleSet> ruleSet) {
         //cas analyse rapide ou complete
         switch (typeAnalyse) {
             case QUICK:
@@ -232,10 +278,13 @@ public class RuleService {
                 throw new IllegalArgumentException("Type de document " + ex.getCause().getMessage() + " inconnu sur règle : " + rule.getId(), ex);
             }
         }
+        invalidateRulesCache();
     }
 
+    @Transactional
     public void viderRegles() {
         this.complexRulesRepository.deleteAll();
+        invalidateRulesCache();
     }
 
     public double getCn(Integer id, int nbTotal) {
@@ -258,7 +307,9 @@ public class RuleService {
 
     }
     public List<ComplexRule> getAllComplexRules() {
-        return this.complexRulesRepository.findAll();
+        return this.rulesCache.getOrLoadAllComplexRules(() ->
+                executeReadOnly(() -> List.copyOf(this.complexRulesRepository.findAll()))
+        );
     }
 
 }

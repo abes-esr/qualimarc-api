@@ -47,9 +47,6 @@ public class PresenceSousZone extends SimpleRule implements Serializable {
         NoticeXml notice = notices[0];
 
         List<Datafield> datafields = notice.getDatafields().stream().filter(dataField -> dataField.getTag().equals(this.getZone())).collect(Collectors.toList());
-        if (datafields.isEmpty()) {
-            return false;
-        }
         //cas ou la sous zone doit être présente dans la zone pour lever le message
         if(this.isPresent) {
             if (this.getComplexRule() != null && this.getComplexRule().isMemeZone()) {
@@ -70,7 +67,7 @@ public class PresenceSousZone extends SimpleRule implements Serializable {
                 );
                 return this.getComplexRule().isSavedZoneIsNotEmpty();
             } else {
-                return datafields.stream().noneMatch(datafield -> datafield.getSubFields().stream().anyMatch(subField -> subField.getCode().equals(this.getSousZone())));
+                return !datafields.isEmpty() && datafields.stream().noneMatch(datafield -> datafield.getSubFields().stream().anyMatch(subField -> subField.getCode().equals(this.getSousZone())));
             }
         }
     }

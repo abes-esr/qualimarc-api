@@ -50,12 +50,12 @@ public class GroupeMemeZone extends SimpleRule implements Serializable {
             return false;
         }
 
-        ComplexRule internalRule = new ComplexRule(this.id, "groupe-meme-zone", Priority.P1, this.firstRule);
+        ComplexRule internalRule = ComplexRule.forTransientEvaluation(this.id, "groupe-meme-zone", Priority.P1, this.firstRule);
         internalRule.setMemeZone(true);
 
         this.regles.stream()
                 .sorted(Comparator.comparing(GroupeMemeZoneRegle::getPosition))
-                .forEach(regle -> internalRule.addOtherRule(new LinkedRule(regle.getRule(), regle.getOperateur(), regle.getPosition(), internalRule)));
+                .forEach(regle -> internalRule.addOtherRule(LinkedRule.forTransientEvaluation(regle.getRule(), regle.getOperateur(), regle.getPosition(), internalRule)));
 
         return internalRule.isValid(notices[0]);
     }
