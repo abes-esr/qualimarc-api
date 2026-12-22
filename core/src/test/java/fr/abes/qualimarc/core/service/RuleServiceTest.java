@@ -36,7 +36,12 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 @SpringBootTest(classes = {RuleService.class, AsyncConfiguration.class})
 public class RuleServiceTest {
@@ -576,5 +581,69 @@ public class RuleServiceTest {
         long newEpoch = cache.currentEpoch();
         cache.putResultRulesIfEpochMatches(key, Set.of(rule), newEpoch);
         Assertions.assertEquals(Set.of(rule), cache.getResultRules(key));
+    }
+
+    @Test
+    void concurrentColdCacheLoadsOnlyOnceForSameKey() throws Exception {
+        ComplexRule rule = new ComplexRule(1, "Message", Priority.P1, new PresenceZone(1, "200", false, true));
+        Mockito.when(complexRulesRepository.findAll()).thenAnswer(invocation -> {
+            Thread.sleep(100);
+            return List.of(rule);
+        });
+
+        int threads = 10;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<Set<ComplexRule>>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return service.getResultRulesList(TypeAnalyse.COMPLETE, null, null, null);
+                }));
+            }
+            Assertions.assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            for (Future<Set<ComplexRule>> f : futures) {
+                Assertions.assertEquals(Set.of(rule), f.get(5, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        Mockito.verify(complexRulesRepository, Mockito.times(1)).findAll();
+    }
+
+    @Test
+    void concurrentColdCacheAllComplexRulesLoadsOnlyOnce() throws Exception {
+        ComplexRule rule = new ComplexRule(1, "Message", Priority.P1, new PresenceZone(1, "200", false, true));
+        Mockito.when(complexRulesRepository.findAll()).thenAnswer(invocation -> {
+            Thread.sleep(100);
+            return List.of(rule);
+        });
+
+        int threads = 10;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<List<ComplexRule>>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return service.getAllComplexRules();
+                }));
+            }
+            Assertions.assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            for (Future<List<ComplexRule>> f : futures) {
+                Assertions.assertEquals(List.of(rule), f.get(5, TimeUnit.SECONDS));
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        Mockito.verify(complexRulesRepository, Mockito.times(1)).findAll();
     }
  }

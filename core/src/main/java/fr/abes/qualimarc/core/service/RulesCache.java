@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * Cache en mémoire des règles Qualimarc partagé entre {@link RuleService} et {@link ReferenceService}.
@@ -22,7 +23,9 @@ public class RulesCache {
     public record RulesCacheKey(TypeAnalyse typeAnalyse, Set<String> familleIds, Set<TypeThese> typeThese, Set<Object> ruleSetIds) {}
 
     private final Map<RulesCacheKey, Set<ComplexRule>> resultRulesCache = new ConcurrentHashMap<>();
+    private final Map<RulesCacheKey, Object> resultRulesLocks = new ConcurrentHashMap<>();
     private volatile List<ComplexRule> allComplexRulesCache;
+    private final Object allComplexRulesLock = new Object();
     private final AtomicLong epoch = new AtomicLong(0);
 
     public long currentEpoch() {
@@ -33,6 +36,27 @@ public class RulesCache {
         return resultRulesCache.get(key);
     }
 
+    /**
+     * Retourne les règles en cache ou charge une seule fois par clé en cas de cache froid (anti-thundering herd).
+     */
+    public Set<ComplexRule> getOrLoadResultRules(RulesCacheKey key, Supplier<Set<ComplexRule>> loader) {
+        Set<ComplexRule> cached = resultRulesCache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        Object lock = resultRulesLocks.computeIfAbsent(key, k -> new Object());
+        synchronized (lock) {
+            cached = resultRulesCache.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            long expectedEpoch = epoch.get();
+            Set<ComplexRule> loaded = loader.get();
+            putResultRulesIfEpochMatches(key, loaded, expectedEpoch);
+            return loaded;
+        }
+    }
+
     public synchronized void putResultRulesIfEpochMatches(RulesCacheKey key, Set<ComplexRule> rules, long expectedEpoch) {
         if (epoch.get() == expectedEpoch) {
             resultRulesCache.put(key, rules);
@@ -41,6 +65,26 @@ public class RulesCache {
 
     public List<ComplexRule> getAllComplexRules() {
         return allComplexRulesCache;
+    }
+
+    /**
+     * Retourne la liste complète des règles en cache ou charge une seule fois en cas de cache froid (anti-thundering herd).
+     */
+    public List<ComplexRule> getOrLoadAllComplexRules(Supplier<List<ComplexRule>> loader) {
+        List<ComplexRule> cached = allComplexRulesCache;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (allComplexRulesLock) {
+            cached = allComplexRulesCache;
+            if (cached != null) {
+                return cached;
+            }
+            long expectedEpoch = epoch.get();
+            List<ComplexRule> loaded = loader.get();
+            putAllComplexRulesIfEpochMatches(loaded, expectedEpoch);
+            return loaded;
+        }
     }
 
     public synchronized void putAllComplexRulesIfEpochMatches(List<ComplexRule> rules, long expectedEpoch) {
