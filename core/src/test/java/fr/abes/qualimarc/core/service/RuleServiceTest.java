@@ -646,4 +646,41 @@ public class RuleServiceTest {
         }
         Mockito.verify(complexRulesRepository, Mockito.times(1)).findAll();
     }
+
+    @Test
+    void concurrentResetCnDoesNotThrowNullPointerException() throws Exception {
+        int threads = 20;
+        int iterationsPerThread = 200;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                final int threadId = t;
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException(e);
+                    }
+                    for (int i = 0; i < iterationsPerThread; i++) {
+                        int key = 900000 + threadId * 1000 + i;
+                        service.resetCn(key);
+                        Assertions.assertTrue(service.isCnPresent(key));
+                        Assertions.assertEquals(0.0, service.getCn(key, 10));
+                    }
+                }));
+            }
+            Assertions.assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            for (Future<?> f : futures) {
+                f.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
  }
