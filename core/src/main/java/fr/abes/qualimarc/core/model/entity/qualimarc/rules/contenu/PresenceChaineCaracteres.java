@@ -123,14 +123,20 @@ public class PresenceChaineCaracteres extends SimpleRule implements Serializable
 
     private boolean matchesSubFieldValue(String value) {
         if (value == null) {
+            if (positionStart == null && positionEnd == null) {
+                return isValueValidWithChaineCaracteres("", typeDeVerification);
+            }
             return false;
         }
         if (positionStart == null && positionEnd == null) {
             return isValueValidWithChaineCaracteres(value, typeDeVerification);
         }
         int start = (positionStart != null) ? positionStart : 0;
-        if (start < 0 || start >= value.length()) {
+        if (start < 0) {
             return false;
+        }
+        if (start >= value.length()) {
+            return isValueValidWithChaineCaracteres("", typeDeVerification);
         }
         int end = (positionEnd != null) ? (int) Math.min((long) positionEnd + 1, value.length()) : value.length();
         if (end < start) {

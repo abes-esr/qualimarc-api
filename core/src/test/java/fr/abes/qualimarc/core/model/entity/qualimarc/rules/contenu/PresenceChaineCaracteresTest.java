@@ -423,6 +423,40 @@ public class PresenceChaineCaracteresTest {
         PresenceChaineCaracteres ruleNegativeStart = new PresenceChaineCaracteres(1, "100", true, "a", -1, 5, TypeVerification.CONTIENT);
         ruleNegativeStart.addChaineCaracteres(chaineCaracteres);
         Assertions.assertFalse(ruleNegativeStart.isValid(notice));
+
+        PresenceChaineCaracteres ruleStartAtLengthNotContains = new PresenceChaineCaracteres(1, "100", true, "a", 36, null, TypeVerification.NECONTIENTPAS);
+        ruleStartAtLengthNotContains.addChaineCaracteres(chaineCaracteres);
+        Assertions.assertTrue(ruleStartAtLengthNotContains.isValid(notice));
+
+        PresenceChaineCaracteres ruleStartTooLargeNotContains = new PresenceChaineCaracteres(1, "100", true, "a", 999, null, TypeVerification.NECONTIENTPAS);
+        ruleStartTooLargeNotContains.addChaineCaracteres(chaineCaracteres);
+        Assertions.assertTrue(ruleStartTooLargeNotContains.isValid(notice));
+
+        PresenceChaineCaracteres ruleNegativeStartNotContains = new PresenceChaineCaracteres(1, "100", true, "a", -1, 5, TypeVerification.NECONTIENTPAS);
+        ruleNegativeStartNotContains.addChaineCaracteres(chaineCaracteres);
+        Assertions.assertFalse(ruleNegativeStartNotContains.isValid(notice));
+    }
+
+    @Test
+    @DisplayName("Sous-zone à valeur null sans positions : NECONTIENTPAS évalue sur chaîne vide")
+    void isValidNullValueWithoutPositions() {
+        NoticeXml noticeWithNull = new NoticeXml();
+        fr.abes.qualimarc.core.model.entity.notice.Datafield df = new fr.abes.qualimarc.core.model.entity.notice.Datafield();
+        df.setTag("100");
+        fr.abes.qualimarc.core.model.entity.notice.SubField sf = new fr.abes.qualimarc.core.model.entity.notice.SubField();
+        sf.setCode("a");
+        sf.setValue(null);
+        df.setSubFields(java.util.List.of(sf));
+        noticeWithNull.setDatafields(java.util.List.of(df));
+
+        ChaineCaracteres chaineCaracteres = new ChaineCaracteres(1, "fre", null);
+        PresenceChaineCaracteres ruleNotContains = new PresenceChaineCaracteres(1, "100", true, "a", null, null, TypeVerification.NECONTIENTPAS);
+        ruleNotContains.addChaineCaracteres(chaineCaracteres);
+        Assertions.assertTrue(ruleNotContains.isValid(noticeWithNull));
+
+        PresenceChaineCaracteres ruleContains = new PresenceChaineCaracteres(1, "100", true, "a", null, null, TypeVerification.CONTIENT);
+        ruleContains.addChaineCaracteres(chaineCaracteres);
+        Assertions.assertFalse(ruleContains.isValid(noticeWithNull));
     }
 
     @Test
