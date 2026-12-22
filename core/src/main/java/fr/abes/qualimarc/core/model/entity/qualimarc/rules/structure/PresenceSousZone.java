@@ -67,7 +67,7 @@ public class PresenceSousZone extends SimpleRule implements Serializable {
                 );
                 return this.getComplexRule().isSavedZoneIsNotEmpty();
             } else {
-                return datafields.stream().noneMatch(datafield -> datafield.getSubFields().stream().anyMatch(subField -> subField.getCode().equals(this.getSousZone())));
+                return !datafields.isEmpty() && datafields.stream().noneMatch(datafield -> datafield.getSubFields().stream().anyMatch(subField -> subField.getCode().equals(this.getSousZone())));
             }
         }
     }
