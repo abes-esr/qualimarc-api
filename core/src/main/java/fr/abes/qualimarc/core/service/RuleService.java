@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -68,7 +69,7 @@ public class RuleService {
     }
 
     //Map d'id de session d'utilisateur avec son pourcentage d'avancement d'analyse (threadsafe)
-    private final Map<Integer,AtomicInteger> idToCn = new HashMap<>();
+    private final Map<Integer,AtomicInteger> idToCn = new ConcurrentHashMap<>();
 
     @Async("asyncExecutor")
     public CompletableFuture<ResultAnalyse> checkRulesOnNotices(Integer id, Set<ComplexRule> rulesList, List<String> ppns, boolean isReplayed) {
@@ -296,10 +297,7 @@ public class RuleService {
     }
 
     public void resetCn(Integer id) {
-        if(!isCnPresent(id)){
-            this.idToCn.put(id,new AtomicInteger(0));
-        }
-        this.idToCn.get(id).getAndSet(0);
+        this.idToCn.computeIfAbsent(id, k -> new AtomicInteger(0)).set(0);
     }
 
     public boolean isCnPresent(Integer id){
