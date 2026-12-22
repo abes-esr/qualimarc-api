@@ -60,9 +60,12 @@ public class RuleService {
     @Autowired(required = false)
     private RulesCache rulesCache = new RulesCache();
 
-    @Autowired(required = false)
-    @Qualifier("qualimarcTransactionManager")
     private PlatformTransactionManager transactionManager;
+
+    @Autowired(required = false)
+    void setTransactionManager(@Qualifier("qualimarcTransactionManager") PlatformTransactionManager transactionManager) {
+        this.transactionManager = transactionManager;
+    }
 
     //Map d'id de session d'utilisateur avec son pourcentage d'avancement d'analyse (threadsafe)
     private final Map<Integer,AtomicInteger> idToCn = new HashMap<>();
